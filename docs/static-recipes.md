@@ -33,6 +33,27 @@ function in `terraform/modules/static-site` — no infrastructure change.
 - Dev and stage pages are `noindex` and show the empty gear/signup slots for layout review. In prod
   those slots stay hidden until there is data (gear) or a form action (signup).
 
+## The build depends on a database that sleeps
+
+Since #77 Aurora Serverless scales to zero and pauses after 5 idle minutes. Prod takes 7-12
+requests an hour, so **the build's first API call usually lands on a cold database.** A resume
+has been measured at 10.5s and at 15.8s; if one outlasts the ALB's 60s idle timeout the task
+never answers and the ALB returns 504. Because the build refuses to publish an empty library,
+that would fail a perfectly healthy deploy for no reason other than nobody having visited the
+site recently.
+
+`scripts/static-recipes/fetch.mjs` absorbs it: four attempts, 30s each, waiting 2s/8s/20s in
+between (~150s worst case). The first attempt doubles as the wake-up call, which is why the
+first backoff is short. 5xx, timeouts, connection errors and a body that stops mid-JSON are
+retried; **4xx is not** — a moved route or a changed contract must fail in a second, not after
+two and a half minutes. Every retry prints a `warning: GET ... failed (HTTP 504) — retrying in
+2s (attempt 2 of 4)` line, so a deploy log says plainly that the database was cold rather than
+hiding it.
+
+`/recipes/categories` gets a shorter budget (two retries): by then the first call has woken the
+database, and its fallback — deriving the list from the recipes themselves — is graceful, losing
+only the category ordering set in `/admin`.
+
 ## Wiring the email signup
 
 Set the repo/environment variable `EMAIL_SIGNUP_ACTION` to the provider's form POST URL and redeploy.

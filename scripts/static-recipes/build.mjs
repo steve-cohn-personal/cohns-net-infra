@@ -13,6 +13,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildListIndex, buildSitemap, fillMarked, jsonForScript, loadMd, renderIndexList, renderRecipePage, robotsFor, validateRecipe } from "./lib.mjs";
+import { getJson } from "./fetch.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -23,12 +24,6 @@ function parseArgs(argv) {
     a[argv[i].slice(2)] = argv[++i];
   }
   return a;
-}
-
-async function getJson(url) {
-  const res = await fetch(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(30_000) });
-  if (!res.ok) throw new Error(`GET ${url} -> ${res.status}`);
-  return res.json();
 }
 
 async function main() {
@@ -45,7 +40,13 @@ async function main() {
   if (!Array.isArray(recipes) || recipes.length === 0) throw new Error("no recipes returned — refusing to publish an empty library");
   let categories;
   try {
-    categories = args.categories ? JSON.parse(readFileSync(args.categories, "utf8")) : await getJson(`${api}/recipes/categories`);
+    // A shorter budget than /recipes above: by this point that call has woken the
+    // database, and the fallback below is graceful, so a long retry here would stall
+    // the deploy only to end up in the same place. Still worth retrying a blip --
+    // the fallback loses the category ordering set in /admin.
+    categories = args.categories
+      ? JSON.parse(readFileSync(args.categories, "utf8"))
+      : await getJson(`${api}/recipes/categories`, { delays: [2_000, 8_000] });
   } catch (e) {
     console.warn(`warning: categories unavailable (${e.message}); using the order found in the recipes`);
     categories = [...new Set(recipes.map((r) => r.category).filter(Boolean))];
