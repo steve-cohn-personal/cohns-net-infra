@@ -12,9 +12,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  buildSitemap, fillMarked, jsonForScript, loadMd, renderIndexList, renderRecipePage, robotsFor, validateRecipe,
-} from "./lib.mjs";
+import { buildListIndex, buildSitemap, fillMarked, jsonForScript, loadMd, renderIndexList, renderRecipePage, robotsFor, validateRecipe } from "./lib.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -85,6 +83,7 @@ async function main() {
   let index = readFileSync(indexPath, "utf8");
   index = fillMarked(index, "list", renderIndexList(recipes, categories, md));
   index = fillMarked(index, "slugs", `<script type="application/json" id="static-slugs">${jsonForScript(recipes.map((r) => r.slug))}</script>`);
+  index = fillMarked(index, "data", `<script type="application/json" id="static-recipes">${jsonForScript(buildListIndex(recipes, categories))}</script>`);
   if (env !== "prod") index = index.replace("</title>", "</title>\n  <meta name=\"robots\" content=\"noindex\">");
   writeFileSync(indexPath, index);
 
