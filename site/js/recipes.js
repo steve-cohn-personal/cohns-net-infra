@@ -28,7 +28,30 @@
     return r.json();
   }
 
+  // The /recipes/ page ships its own search index, embedded at deploy time by
+  // scripts/static-recipes. Reading it means browsing and search never touch the API.
+  // That matters because Aurora runs at min_acu 0 and pauses after 5 idle minutes: a
+  // visitor arriving cold waited on a resume that could outlast the ALB's 60s idle
+  // timeout, took a 504, and landed on the 7-recipe sample below — which then replaced
+  // the correct pre-rendered list. Absent (local dev with no build, or recipe.html),
+  // fall back to the API and then to the sample, as before.
+  var _staticIndex;
+  function staticIndex() {
+    if (_staticIndex === undefined) {
+      try {
+        var node = document.getElementById("static-recipes");
+        var parsed = node ? JSON.parse(node.textContent) : null;
+        _staticIndex = (parsed && Array.isArray(parsed.recipes) && parsed.recipes.length) ? parsed : null;
+      } catch (e) {
+        _staticIndex = null;
+      }
+    }
+    return _staticIndex;
+  }
+
   async function listRecipes() {
+    var idx = staticIndex();
+    if (idx) return { data: idx.recipes, live: true };
     try {
       var data = await getJSON(apiBase() + "/recipes", { mode: "cors" });
       if (Array.isArray(data) && data.length) return { data: data, live: true };
@@ -193,6 +216,8 @@
   var OTHER = "Other";
 
   async function getCategories() {
+    var idx = staticIndex();
+    if (idx && Array.isArray(idx.categories) && idx.categories.length) return idx.categories.slice();
     try {
       var c = await getJSON(apiBase() + "/recipes/categories", { mode: "cors" });
       if (Array.isArray(c) && c.length) return c;
@@ -201,6 +226,8 @@
   }
 
   async function getCuisines() {
+    var idx = staticIndex();
+    if (idx && Array.isArray(idx.cuisines)) return idx.cuisines;
     try {
       var c = await getJSON(apiBase() + "/recipes/cuisines", { mode: "cors" });
       if (Array.isArray(c)) return c;

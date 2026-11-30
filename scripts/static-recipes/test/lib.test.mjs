@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  buildJsonLd, buildSitemap, fillMarked, groupByCategory, isoDuration, jsonForScript, loadMd, mdToText,
-  renderRecipePage, robotsFor, validateRecipe, DISCLOSURE,
+  buildJsonLd, buildListIndex, buildSitemap, fillMarked, groupByCategory, isoDuration, jsonForScript,
+  loadMd, mdToText, renderRecipePage, robotsFor, validateRecipe, DISCLOSURE,
 } from "../lib.mjs";
 
 const ORIGIN = "https://steve.cohns.net";
@@ -125,4 +125,46 @@ test("groupByCategory orders by the vocabulary and puts unknowns in Other", () =
 
 test("mdToText strips markup", () => {
   assert.equal(mdToText("A **bold** [link](https://x.y) and `code`"), "A bold link and code");
+});
+
+test("buildListIndex carries every field the list page searches and renders", () => {
+  const idx = buildListIndex([base()], ["Quick Meals"]);
+  const r = idx.recipes[0];
+  // search reads these
+  for (const k of ["title", "summary", "notes", "ingredients", "steps"]) assert.ok(k in r, `missing ${k}`);
+  // cards and facets read these
+  for (const k of ["slug", "hero_image_url", "category", "cuisine", "difficulty"]) assert.ok(k in r, `missing ${k}`);
+  assert.deepEqual(r.ingredients, ["1 cup sugar", "1 cup water"]);
+  assert.deepEqual(idx.categories, ["Quick Meals"]);
+});
+
+test("buildListIndex leaves out the detail-only fields", () => {
+  const r = buildListIndex([base()], []).recipes[0];
+  assert.ok(!("servings" in r));
+  assert.ok(!("video_key" in r));
+});
+
+test("buildListIndex normalises nulls so the client never reads undefined", () => {
+  const r = buildListIndex([{ ...base(), summary: null, notes: null, ingredients: null, steps: null }], []).recipes[0];
+  assert.equal(r.summary, "");
+  assert.equal(r.notes, "");
+  assert.deepEqual(r.ingredients, []);
+  assert.deepEqual(r.steps, []);
+});
+
+test("buildListIndex derives sorted, de-duplicated cuisines and drops blanks", () => {
+  const idx = buildListIndex([
+    { ...base(), slug: "a", cuisine: "Spanish" },
+    { ...base(), slug: "b", cuisine: "American" },
+    { ...base(), slug: "c", cuisine: "Spanish" },
+    { ...base(), slug: "d", cuisine: null },
+  ], []);
+  assert.deepEqual(idx.cuisines, ["American", "Spanish"]);
+});
+
+test("the embedded index survives jsonForScript escaping", () => {
+  const idx = buildListIndex([{ ...base(), title: "Bread </script><script>alert(1)</script>" }], []);
+  const embedded = jsonForScript(idx);
+  assert.ok(!embedded.includes("</script>"));
+  assert.equal(JSON.parse(embedded).recipes[0].title, "Bread </script><script>alert(1)</script>");
 });

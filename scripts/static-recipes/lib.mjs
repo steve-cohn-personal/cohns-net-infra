@@ -334,6 +334,36 @@ export function renderIndexList(recipes, categories, md) {
   }).join("\n    ");
 }
 
+// The data the /recipes/ page needs to search and filter without touching the API.
+//
+// The list page used to fetch /recipes, /recipes/categories and /recipes/cuisines at
+// runtime. With Aurora at min_acu 0 (it pauses after 5 idle minutes) a visitor arriving
+// cold waited on a resume that could outlast the ALB's 60s idle timeout, got a 504, and
+// recipes.js fell back to the 7-recipe sample — replacing the correct pre-rendered list
+// with worse data. Embedding the index makes browsing and search a pure static read: no
+// request, no database, nothing to time out. Freshness now comes from a deploy, which is
+// already true of every pre-rendered recipe page.
+//
+// Only the fields the list actually uses: search reads title/summary/notes/ingredients/
+// steps, cards read slug/title/summary/hero_image_url, facets read category/cuisine/
+// difficulty. servings and video_key belong to the detail page and are left out.
+export function buildListIndex(recipes, categories) {
+  const slim = recipes.map((r) => ({
+    slug: r.slug,
+    title: r.title,
+    summary: r.summary || "",
+    notes: r.notes || "",
+    ingredients: r.ingredients || [],
+    steps: r.steps || [],
+    category: r.category || null,
+    cuisine: r.cuisine || null,
+    difficulty: r.difficulty || null,
+    hero_image_url: r.hero_image_url || null,
+  }));
+  const cuisines = [...new Set(recipes.map((r) => r.cuisine).filter(Boolean))].sort();
+  return { recipes: slim, categories, cuisines };
+}
+
 // Replace the marked region of the tracked shell page. Throws if the marker is gone, so
 // a template edit can't silently ship an index with no recipes in it.
 export function fillMarked(html, name, replacement) {
