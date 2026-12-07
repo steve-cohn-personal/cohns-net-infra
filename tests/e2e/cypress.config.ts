@@ -11,7 +11,9 @@ import { defineConfig } from 'cypress'
 // is not a secret and is added by `cypress open` when you connect Cypress Cloud.
 export default defineConfig({
   e2e: {
-    baseUrl: 'https://cohns.net',
+    // The site's one canonical host: cohns.net and www.cohns.net 301 here (#86), and a
+    // visit that redirects across hosts would be cross-origin to Cypress.
+    baseUrl: 'https://steve.cohns.net',
     specPattern: 'cypress/e2e/**/*.cy.ts',
     supportFile: 'cypress/support/e2e.ts',
     // The Aurora database scales to zero, so the first API call after idle can be slow.
