@@ -29,7 +29,8 @@
   }
 
   // The /recipes/ page ships its own search index, embedded at deploy time by
-  // scripts/static-recipes. Reading it means browsing and search never touch the API.
+  // scripts/static-recipes. Reading it means browsing and search never wait on the API
+  // (a background refresh, below, only ever adds recipes published since the deploy).
   // That matters because Aurora runs at min_acu 0 and pauses after 5 idle minutes: a
   // visitor arriving cold waited on a resume that could outlast the ALB's 60s idle
   // timeout, took a 504, and landed on the 7-recipe sample below — which then replaced
@@ -285,6 +286,80 @@
       .map(function (c) { return { category: c, recipes: groups[c] }; });
   }
 
+  // --- background refresh of the static list --------------------------------
+  // The static index is as fresh as the last deploy. After the page has painted from it,
+  // fetch the live list once and add any recipe published since (see recipes-merge.js for
+  // the merge rules: add only, never remove). Aurora may be paused, so a resume takes
+  // 10-20s; the timeout sits under the ALB's 60s idle timeout. Any failure changes nothing.
+  var REFRESH_TIMEOUT_MS = 45000;
+  // One fetch per tab per 10 minutes: going list -> recipe -> back reuses the last answer
+  // instead of waking the database again.
+  var REFRESH_CACHE_KEY = "cohns.recipes.live";
+  var REFRESH_CACHE_MS = 10 * 60 * 1000;
+  // Crawlers index the pre-rendered pages and Lighthouse should measure them; neither needs
+  // the live list, and a rendering crawler would otherwise wake Aurora on every visit.
+  var NO_REFRESH_UA = /bot|crawler|spider|slurp|lighthouse/i;
+
+  function readRefreshCache() {
+    try {
+      var c = JSON.parse(sessionStorage.getItem(REFRESH_CACHE_KEY));
+      if (c && Array.isArray(c.recipes) && Date.now() - c.at < REFRESH_CACHE_MS) return c.recipes;
+    } catch (e) { /* storage blocked or garbage: just fetch */ }
+    return null;
+  }
+
+  function writeRefreshCache(recipes) {
+    try { sessionStorage.setItem(REFRESH_CACHE_KEY, JSON.stringify({ at: Date.now(), recipes: recipes })); }
+    catch (e) { /* storage full or blocked: no cache, no harm */ }
+  }
+
+  // Calls onLive(recipes) with the live list, or never. Starts after the window's load
+  // event so the request never competes with the page's own first paint or images.
+  function refreshInBackground(onLive) {
+    if (!window.cohnsRecipesMerge || NO_REFRESH_UA.test(navigator.userAgent || "")) return;
+    var cached = readRefreshCache();
+    if (cached) { onLive(cached); return; }
+
+    function go() {
+      var ctrl = typeof AbortController === "function" ? new AbortController() : null;
+      var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, REFRESH_TIMEOUT_MS) : null;
+      getJSON(apiBase() + "/recipes", { mode: "cors", signal: ctrl ? ctrl.signal : undefined })
+        .then(function (data) {
+          if (!Array.isArray(data) || !data.length) return; // never trust an empty answer
+          writeRefreshCache(data);
+          onLive(data);
+        })
+        .catch(function () { /* cold DB, 504, offline, timeout: keep the static list */ })
+        .then(function () { if (timer) clearTimeout(timer); });
+    }
+    if (document.readyState === "complete") go();
+    else window.addEventListener("load", go, { once: true });
+  }
+
+  // Remember which card is at the top of the viewport and where, so a repaint that adds
+  // cards above it can put it back exactly where the reader left it.
+  function scrollAnchor(container) {
+    if (!(window.scrollY > 0)) return null; // at the top: let new cards push content down
+    var cards = container.querySelectorAll(".recipe-card");
+    for (var i = 0; i < cards.length; i++) {
+      var top = cards[i].getBoundingClientRect().top;
+      if (top >= 0) return { href: cards[i].getAttribute("href"), top: top };
+    }
+    return null;
+  }
+
+  function restoreScroll(container, anchor) {
+    if (!anchor) return;
+    var cards = container.querySelectorAll(".recipe-card");
+    for (var i = 0; i < cards.length; i++) {
+      if (cards[i].getAttribute("href") === anchor.href) {
+        var delta = cards[i].getBoundingClientRect().top - anchor.top;
+        if (delta) window.scrollBy(0, delta);
+        return;
+      }
+    }
+  }
+
   function renderList(root) {
     Promise.all([listRecipes(), getCategories(), getCuisines()]).then(function (out) {
       var res = out[0], categories = out[1];
@@ -319,16 +394,21 @@
       var chipBar = el("div", { class: "recipe-filters" });
       var results = el("div", { class: "recipe-results" });
 
-      function selectFacet(placeholder, options, key) {
-        var sel = el("select", { class: "form-input recipe-facet" });
+      function fillOptions(sel, placeholder, options, key) {
+        sel.innerHTML = "";
         sel.appendChild(el("option", { value: "" }, [placeholder]));
         options.forEach(function (o) { sel.appendChild(el("option", { value: o }, [o])); });
         sel.value = state[key] || "";
+      }
+      function selectFacet(placeholder, options, key) {
+        var sel = el("select", { class: "form-input recipe-facet" });
+        fillOptions(sel, placeholder, options, key);
         sel.addEventListener("change", function () { state[key] = sel.value; paint(); });
         return sel;
       }
+      var cuisineSelect = selectFacet("Any cuisine", cuisines, "cuisine");
       var facetBar = el("div", { class: "recipe-facets" }, [
-        selectFacet("Any cuisine", cuisines, "cuisine"),
+        cuisineSelect,
         selectFacet("Any difficulty", DIFFICULTIES, "difficulty"),
       ]);
 
@@ -394,6 +474,22 @@
       }
 
       paint();
+
+      // Only a page painted from the static index can be stale; without one the data above
+      // already came from the API (or is the sample, which must stay labelled as such).
+      if (!staticIndex()) return;
+      refreshInBackground(function (live) {
+        var merged = window.cohnsRecipesMerge.mergeIndex(
+          { recipes: res.data, categories: categories, cuisines: cuisines }, live);
+        if (!merged) return; // nothing new: leave the page untouched
+        var anchor = scrollAnchor(results);
+        res.data = merged.recipes;
+        categories = merged.categories;
+        cuisines = merged.cuisines;
+        fillOptions(cuisineSelect, "Any cuisine", cuisines, "cuisine");
+        paint(); // reads state, so search text, chip and facets carry over
+        restoreScroll(results, anchor);
+      });
     });
   }
 
