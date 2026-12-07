@@ -70,9 +70,31 @@ If the provider needs a `fetch()` instead of a form post, add its origin to `con
 
 ## Freshness
 
-Pages are as fresh as the last site deploy. A recipe published in `/admin` since then has no static
-page yet; the list links it to the client-rendered `/recipes/recipe.html?slug=…` (which is `noindex`)
-until the next deploy.
+Recipe pages are as fresh as the last site deploy. The `/recipes/` list catches up on its own:
+
+1. It paints from the embedded index (`<!--static:data-->`) with no request, exactly as #79 made it.
+2. After the window's `load` event, `recipes.js` fetches `GET <api>/recipes` once, in the
+   background, with a 45s timeout (a cold Aurora resume is 10-20s; the ALB gives up at 60s).
+3. `site/js/recipes-merge.js` adds any recipe whose slug isn't in the static index, slotted in by
+   title. Its card has no static page yet, so `recipeHref` (via `STATIC_SLUGS`) links it to the
+   client-rendered `/recipes/recipe.html?slug=…` (which is `noindex`) until the next deploy.
+4. The list repaints only if something was added, keeping the search text, category chip, facets
+   and the card at the top of the viewport where they were.
+
+**Additions only.** A static card is never removed or edited by the refresh. A recipe unpublished
+or renamed in `/admin` keeps its card, and its pre-rendered page, until the next deploy. That's
+deliberate: a short or wrong live answer (a partial response, a bad migration, an error body)
+must not be able to take correct cards off the page. Before #79, a failed fetch replaced the whole
+list with the 7-recipe sample; the refresh never touches the sample, and a failure, a timeout, an
+empty list or a non-list body leaves the page exactly as built.
+
+**Cost.** Each refresh can wake Aurora, as every list view did before #79 (then with three calls,
+now one). To keep that down, one answer is reused per tab for 10 minutes (`sessionStorage`, so
+list → recipe → back doesn't call again), and crawlers and Lighthouse (`bot|crawler|spider|slurp|lighthouse`
+in the user agent) skip it, since they index and measure the pre-rendered page anyway. The API
+origin is already in the site CSP's `connect-src` (`local.api_origin` in `terraform/live/site/main.tf`).
+
+The merge rules are unit-tested in `scripts/static-recipes/test/recipes-merge.test.mjs`.
 
 ## Local use
 

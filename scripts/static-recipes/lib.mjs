@@ -342,8 +342,8 @@ export function renderIndexList(recipes, categories, md) {
 // cold waited on a resume that could outlast the ALB's 60s idle timeout, got a 504, and
 // recipes.js fell back to the 7-recipe sample — replacing the correct pre-rendered list
 // with worse data. Embedding the index makes browsing and search a pure static read: no
-// request, no database, nothing to time out. Freshness now comes from a deploy, which is
-// already true of every pre-rendered recipe page.
+// request, no database, nothing to time out. Freshness comes from a deploy, plus a
+// background fetch in recipes.js that adds recipes published since (recipes-merge.js).
 //
 // Only the fields the list actually uses: search reads title/summary/notes/ingredients/
 // steps, cards read slug/title/summary/hero_image_url, facets read category/cuisine/
