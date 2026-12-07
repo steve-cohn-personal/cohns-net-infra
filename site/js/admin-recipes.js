@@ -99,8 +99,39 @@
     return box;
   }
 
+  // Phone photos arrive at 12 MP / ~1.6 MB and were served as-is: the recipe hero is
+  // the page's LCP element, and Lighthouse measured 9.7 s on mobile. They also carry
+  // EXIF, GPS coordinates included, on a public CDN. Re-encoding through a canvas fixes
+  // both: the long edge is capped at MAX_EDGE, and canvas output carries no metadata
+  // at all. createImageBitmap applies the EXIF orientation before drawing, so
+  // portrait shots stay upright. GIFs pass through untouched (a canvas keeps only
+  // the first frame). PNG/WebP become WebP, which keeps transparency.
+  var MAX_EDGE = 1600, QUALITY = 0.82;
+
+  function fmtBytes(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.round(n / 1024) + " KB"; }
+
+  async function prepareImage(f) {
+    if (f.type === "image/gif" || !window.createImageBitmap) return f;
+    var bmp = await createImageBitmap(f, { imageOrientation: "from-image" });
+    var scale = Math.min(1, MAX_EDGE / Math.max(bmp.width, bmp.height));
+    var w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
+    var canvas = document.createElement("canvas");
+    canvas.width = w; canvas.height = h;
+    var g = canvas.getContext("2d");
+    g.imageSmoothingQuality = "high";
+    g.drawImage(bmp, 0, 0, w, h);
+    bmp.close();
+    var type = f.type === "image/jpeg" ? "image/jpeg" : "image/webp";
+    var blob = await new Promise(function (res) { canvas.toBlob(res, type, QUALITY); });
+    // No encoder for that type (toBlob falls back to PNG): fail loudly rather than
+    // publishing the original with its metadata.
+    if (!blob || blob.type !== type) throw new Error("this browser can't re-encode " + f.type + "; try Chrome");
+    return blob;
+  }
+
   // Uploads a picked image to S3 via a presigned PUT the API mints, then writes the
   // resulting public URL into the given hero_image_url <input> and shows a preview.
+  // The image is resized and stripped of metadata first (prepareImage).
   // Returns a form-row: [file picker + status] with a live thumbnail.
   function imageUploadRow(ctx, urlInput, slugInput) {
     var file = el("input", { type: "file", class: "form-input", accept: "image/jpeg,image/png,image/webp,image/gif" });
@@ -116,19 +147,21 @@
     file.addEventListener("change", async function () {
       var f = file.files && file.files[0];
       if (!f) return;
-      status.textContent = "Uploading…";
+      status.textContent = "Resizing…";
       try {
+        var img = await prepareImage(f);
+        status.textContent = "Uploading…";
         var presign = await authJSON(apiBase() + "/admin/uploads/presign", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ kind: "image", content_type: f.type, slug: (slugInput.value || "").trim() || null }),
+          body: JSON.stringify({ kind: "image", content_type: img.type, slug: (slugInput.value || "").trim() || null }),
         });
         // Presigned PUT: send the file bytes with exactly the signed Content-Type and
         // NO auth header (the signature is the authorization).
-        var put = await fetch(presign.url, { method: "PUT", mode: "cors", headers: presign.headers, body: f });
+        var put = await fetch(presign.url, { method: "PUT", mode: "cors", headers: presign.headers, body: img });
         if (!put.ok) throw new Error("upload HTTP " + put.status);
         urlInput.value = presign.public_url;
         showPreview();
-        status.textContent = "Uploaded.";
+        status.textContent = img === f ? "Uploaded." : "Uploaded (" + fmtBytes(f.size) + " → " + fmtBytes(img.size) + ", metadata removed).";
       } catch (err) {
         status.textContent = "Upload failed: " + err.message;
       } finally {
