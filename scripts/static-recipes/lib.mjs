@@ -139,7 +139,8 @@ export function buildJsonLd(r, origin) {
   if (r.video_key) {
     const video = { "@type": "VideoObject", name: r.title.trim(), thumbnailUrl: posterUrl(r.video_key), contentUrl: hlsUrl(r.video_key) };
     if (description) video.description = description;
-    // No uploadDate until the API exposes timestamps — Google wants it, but we won't guess.
+    // uploadDate: when the transcode wrote the poster (set by build.mjs), else the
+    // recipe's updated_at if the API ever exposes it. Never guessed.
     if (r.video_uploaded_at || r.updated_at) video.uploadDate = String(r.video_uploaded_at || r.updated_at).slice(0, 10);
     ld.video = video;
   }

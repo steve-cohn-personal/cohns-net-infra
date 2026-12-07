@@ -1,4 +1,4 @@
-// The build's only network call, with a bounded retry.
+// The build's network calls: the API read (bounded retry) and a media timestamp lookup.
 //
 // Why this exists. Since #77 let Aurora Serverless scale to zero, the database pauses
 // after 5 idle minutes. Prod takes 7-12 requests an hour, so the build's first call to
@@ -64,5 +64,23 @@ export async function getJson(url, opts = {}) {
       );
       await sleepImpl(delay);
     }
+  }
+}
+
+// When a file on the media CDN was written, as an ISO string, or null if that can't be
+// learned. Used for a lesson video's uploadDate: the poster frame is written by the
+// transcode minutes after the upload, so its Last-Modified is the upload's day without
+// asking the API for a field it doesn't have. Best effort by design -- no retry, and any
+// failure is null: a missing uploadDate costs the video rich result, not the page, so it
+// must never fail a deploy.
+export async function lastModified(url, opts = {}) {
+  const { fetchImpl = fetch, timeoutMs = 10_000 } = opts;
+  try {
+    const res = await fetchImpl(url, { method: "HEAD", signal: AbortSignal.timeout(timeoutMs) });
+    if (!res.ok) return null;
+    const t = Date.parse(res.headers.get("last-modified") ?? "");
+    return Number.isNaN(t) ? null : new Date(t).toISOString();
+  } catch {
+    return null;
   }
 }
