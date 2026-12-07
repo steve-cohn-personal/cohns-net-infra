@@ -17,8 +17,16 @@ Aurora ──► GET api.cohns.net/recipes (public) ──► scripts/static-rec
 | `sitemap.xml` | `/`, `/foodie/`, `/recipes/`, every recipe, `/classes/`. Never `/family/` |
 | `robots.txt` | The tracked `site/robots.txt` in prod; the `Sitemap:` line is dropped in dev/stage |
 
-Directory URLs (`/recipes/<slug>/` → `index.html`) are handled by the existing CloudFront
-function in `terraform/modules/static-site` — no infrastructure change.
+Directory URLs (`/recipes/<slug>/` → `index.html`) are handled by the CloudFront viewer-request
+function, `terraform/modules/static-site/functions/viewer-request.js`.
+
+**One host.** Prod's distribution answers on `cohns.net`, `www.cohns.net` and `steve.cohns.net`;
+the same function 301s the first two to `steve.cohns.net` (path and query kept), set by
+`canonical_host` in `live/site`. Before that, all three served identical pages, and Search Console
+reported `/foodie/` as "Duplicate without user-selected canonical" and didn't know the
+steve.cohns.net home page at all. Every URL in the sitemap must also carry a matching
+`rel="canonical"`; `check.mjs` fails the build if one doesn't, so a new hub page in `site/` needs one.
+The function's tests are in `scripts/static-recipes/test/viewer-request.test.mjs`.
 
 ## Rules the build enforces
 

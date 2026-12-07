@@ -204,27 +204,28 @@ resource "aws_cloudfront_response_headers_policy" "this" {
   }
 }
 
-# With OAC (S3 REST origin, not the website endpoint) CloudFront only serves an
-# index document for "/". This viewer-request function rewrites "/dir/" -> the
-# index and extensionless clean URLs too, so /recipes/ resolves.
+# Viewer-request function: 301s non-canonical hosts to var.canonical_host (when
+# set), then rewrites "/dir/" and extensionless clean URLs to the directory's
+# index.html, which OAC + the S3 REST origin won't do on its own. The code lives
+# in functions/viewer-request.js so it can be unit-tested (scripts/static-recipes/test).
+# The resource keeps its original name to update the function in place.
 resource "aws_cloudfront_function" "index_rewrite" {
   name    = "${replace(var.domain_name, ".", "-")}-index-rewrite"
   runtime = "cloudfront-js-2.0"
-  comment = "Directory-index rewriting for ${var.domain_name}"
+  comment = "Canonical-host redirect and directory-index rewriting for ${var.domain_name}"
   publish = true
 
-  code = <<-EOT
-    function handler(event) {
-      var request = event.request;
-      var uri = request.uri;
-      if (uri.endsWith("/")) {
-        request.uri = uri + "index.html";
-      } else if (!uri.split("/").pop().includes(".")) {
-        request.uri = uri + "/index.html";
-      }
-      return request;
+  code = templatefile("${path.module}/functions/viewer-request.js", {
+    canonical_host = var.canonical_host == null ? "" : var.canonical_host
+  })
+
+  lifecycle {
+    precondition {
+      # Redirecting to a name this distribution doesn't serve would 301 every request into a void.
+      condition     = var.canonical_host == null || contains(local.all_domains, var.canonical_host)
+      error_message = "canonical_host must be domain_name or one of alternate_domain_names."
     }
-  EOT
+  }
 }
 
 resource "aws_cloudfront_distribution" "this" {
