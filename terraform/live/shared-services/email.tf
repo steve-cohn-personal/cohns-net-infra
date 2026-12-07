@@ -47,15 +47,21 @@ resource "aws_route53_record" "mx" {
   ]
 }
 
-# SPF. Lives at the apex as a TXT record. If you later add a verification token,
-# it joins this same record set as an additional string, not a second TXT record.
+# Apex TXT record set: SPF plus domain-verification tokens. Route53 allows one
+# TXT record set per name, so every apex TXT string lives here. The resource keeps
+# its "spf" name to avoid a destroy/create of the apex TXT.
 resource "aws_route53_record" "spf" {
   zone_id = aws_route53_zone.apex.zone_id
   name    = var.domain_name
   type    = "TXT"
   ttl     = 3600
 
-  records = ["v=spf1 include:_spf.google.com ~all"]
+  records = [
+    "v=spf1 include:_spf.google.com ~all",
+    # Google Search Console Domain property (sc-domain:cohns.net). Must stay in
+    # place after verification; removing it un-verifies the property.
+    "google-site-verification=LXS_IzkkQZAxmTL1Uy8mfafJoXn1n_lj9EYWYTRdqZ8",
+  ]
 }
 
 # DMARC. Aggregate reports go to a mailbox we own (same domain, so no external
