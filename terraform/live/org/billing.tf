@@ -65,6 +65,63 @@ resource "aws_budgets_budget" "monthly" {
   }
 }
 
+# Prod on its own. The org budget above sums every account, so prod creeping up can
+# hide under it, or get blamed for someone else's spike; this one watches prod alone.
+# It lives here (the payer account, filtered by LinkedAccount) rather than in
+# live/compute so tearing the API down can never take its own cost alarm with it.
+#
+# Why it exists: from 2026-09-01 a /readyz health check pinned prod's Aurora awake
+# (~$45/mo) and nothing alerted. Promotional credits absorbed it, and a budget counts
+# credits by default, so the org budget above saw a small net number the whole time.
+# This one excludes credits: it measures what prod would cost with none left, which is
+# the number that matters when they run out (they did, December 2026).
+#
+# Calibration: prod's gross usage was $37.30 in November 2026 (ALB $16.20, public IPv4
+# $10.81, Fargate $8.89, Aurora $1.04 after the fix). $50 leaves ~30% headroom; a repeat
+# of the Aurora regression forecasts ~$85 and trips the forecast alert within days.
+# No 80%-actual alert: at a $38 baseline that is $40, so it would fire at the end of
+# nearly every ordinary month and train you to ignore it.
+variable "prod_monthly_budget_usd" {
+  description = "Monthly gross cost budget (credits excluded) for the prod account alone (USD). Alerts at 100% actual and 100% forecast."
+  type        = string
+  default     = "50"
+}
+
+resource "aws_budgets_budget" "prod" {
+  name         = "${var.name_prefix}-prod-monthly-cost"
+  budget_type  = "COST"
+  limit_amount = var.prod_monthly_budget_usd
+  limit_unit   = "USD"
+  time_unit    = "MONTHLY"
+
+  cost_filter {
+    name   = "LinkedAccount"
+    values = [aws_organizations_account.member["prod"].id]
+  }
+
+  cost_types {
+    include_credit = false
+  }
+
+  # Trending over: forecast to exceed the budget by month end. The early warning.
+  notification {
+    comparison_operator        = "GREATER_THAN"
+    threshold                  = 100
+    threshold_type             = "PERCENTAGE"
+    notification_type          = "FORECASTED"
+    subscriber_email_addresses = var.billing_alert_emails
+  }
+
+  # Over budget: actual spend past 100%.
+  notification {
+    comparison_operator        = "GREATER_THAN"
+    threshold                  = 100
+    threshold_type             = "PERCENTAGE"
+    notification_type          = "ACTUAL"
+    subscriber_email_addresses = var.billing_alert_emails
+  }
+}
+
 resource "aws_ce_anomaly_monitor" "services" {
   name              = "${var.name_prefix}-service-monitor"
   monitor_type      = "DIMENSIONAL"
@@ -98,4 +155,9 @@ resource "aws_ce_anomaly_subscription" "alerts" {
 output "monthly_budget_name" {
   description = "The organization monthly cost budget."
   value       = aws_budgets_budget.monthly.name
+}
+
+output "prod_monthly_budget_name" {
+  description = "The prod-account monthly cost budget."
+  value       = aws_budgets_budget.prod.name
 }
