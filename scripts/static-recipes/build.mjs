@@ -12,8 +12,8 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildListIndex, buildSitemap, fillMarked, jsonForScript, loadMd, renderIndexList, renderRecipePage, robotsFor, validateRecipe } from "./lib.mjs";
-import { getJson } from "./fetch.mjs";
+import { buildListIndex, buildSitemap, fillMarked, jsonForScript, loadMd, posterUrl, renderIndexList, renderRecipePage, robotsFor, validateRecipe } from "./lib.mjs";
+import { getJson, lastModified } from "./fetch.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -52,6 +52,14 @@ async function main() {
     categories = [...new Set(recipes.map((r) => r.category).filter(Boolean))];
   }
   recipes.sort((a, b) => a.title.localeCompare(b.title));
+
+  // A lesson video's uploadDate (Google requires it for a video rich result) comes from
+  // when the transcode wrote its poster frame; see lastModified in fetch.mjs.
+  for (const r of recipes) {
+    if (!r.video_key || r.video_uploaded_at) continue;
+    r.video_uploaded_at = await lastModified(posterUrl(r.video_key));
+    if (!r.video_uploaded_at) console.warn(`warning: ${r.slug}: no Last-Modified on the video poster; its VideoObject will have no uploadDate`);
+  }
 
   // --- validate everything before writing anything ---
   const errors = [], warnings = [], seen = new Set();

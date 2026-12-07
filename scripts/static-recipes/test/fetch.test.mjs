@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getJson, isRetryable, HttpError } from "../fetch.mjs";
+import { getJson, isRetryable, HttpError, lastModified } from "../fetch.mjs";
 
 // No real sleeping and no real network: record what the retry loop would have waited.
 const harness = (responses) => {
@@ -102,4 +102,22 @@ test("the default schedule is bounded to four attempts", async () => {
   assert.equal(h.calls, 4);
   assert.deepEqual(h.slept, [2_000, 8_000, 20_000]);
   assert.equal(h.slept.reduce((a, b) => a + b, 0) / 1000, 30, "30s of waiting, plus up to 4x30s of timeouts");
+});
+
+// --- lastModified ------------------------------------------------------------
+
+const head = (st, lm) => async (url, init) => {
+  assert.equal(init.method, "HEAD");
+  return { ok: st < 400, status: st, headers: new Headers(lm ? { "last-modified": lm } : {}) };
+};
+
+test("lastModified returns the header as an ISO timestamp", async () => {
+  assert.equal(await lastModified("u", { fetchImpl: head(200, "Mon, 10 Aug 2026 21:44:20 GMT") }), "2026-08-10T21:44:20.000Z");
+});
+
+test("lastModified is null, never a throw, when the date can't be learned", async () => {
+  assert.equal(await lastModified("u", { fetchImpl: head(404, "Mon, 10 Aug 2026 21:44:20 GMT") }), null);
+  assert.equal(await lastModified("u", { fetchImpl: head(200) }), null);
+  assert.equal(await lastModified("u", { fetchImpl: head(200, "not a date") }), null);
+  assert.equal(await lastModified("u", { fetchImpl: async () => { throw new TypeError("fetch failed"); } }), null);
 });

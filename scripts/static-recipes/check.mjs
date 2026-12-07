@@ -47,6 +47,8 @@ for (const slug of slugs) {
   if (!ld.image?.length) (flag("require-image") ? fail : (m) => warnings.push(m))(at("no image (not rich-result eligible)"));
   for (const k of ["prepTime", "cookTime", "totalTime"]) if (ld[k] && !ISO_DURATION.test(ld[k])) fail(at(`${k} is not ISO 8601: ${ld[k]}`));
   if (ld.video) for (const k of ["name", "thumbnailUrl", "contentUrl"]) if (!ld.video[k]) fail(at(`VideoObject missing ${k}`));
+  if (ld.video && !ld.video.uploadDate) warnings.push(at("VideoObject has no uploadDate (video not rich-result eligible)"));
+  if (ld.video?.uploadDate && !/^\d{4}-\d{2}-\d{2}/.test(ld.video.uploadDate)) fail(at(`VideoObject uploadDate is not ISO 8601: ${ld.video.uploadDate}`));
   for (const [k, v] of Object.entries(ld)) if (v == null || v === "" || (Array.isArray(v) && !v.length)) fail(at(`JSON-LD has empty ${k} (omit instead)`));
 
   // On-page tags.

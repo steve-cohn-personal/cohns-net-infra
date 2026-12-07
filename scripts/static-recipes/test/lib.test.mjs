@@ -52,6 +52,11 @@ test("VideoObject carries thumbnail and content URL, and no guessed uploadDate",
   assert.ok(!("uploadDate" in v));
 });
 
+test("VideoObject uploadDate comes from the poster timestamp the build looked up", () => {
+  const v = buildJsonLd({ ...base(), video_key: "lessons/syrup", video_uploaded_at: "2026-08-10T21:44:20.000Z" }, ORIGIN).video;
+  assert.equal(v.uploadDate, "2026-08-10");
+});
+
 test("isoDuration", () => {
   assert.equal(isoDuration(45), "PT45M");
   assert.equal(isoDuration(120), "PT2H");
