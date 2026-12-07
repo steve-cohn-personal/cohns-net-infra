@@ -222,7 +222,9 @@ resource "aws_cloudfront_function" "index_rewrite" {
   lifecycle {
     precondition {
       # Redirecting to a name this distribution doesn't serve would 301 every request into a void.
-      condition     = var.canonical_host == null || contains(local.all_domains, var.canonical_host)
+      # HCL's || does not short-circuit, so contains() must never see the null: an unset
+      # canonical_host falls back to domain_name, which is always in the list.
+      condition     = contains(local.all_domains, coalesce(var.canonical_host, var.domain_name))
       error_message = "canonical_host must be domain_name or one of alternate_domain_names."
     }
   }
