@@ -86,6 +86,15 @@ const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
 for (const p of ["/", "/foodie/", "/recipes/", "/classes/", ...slugs.map((s) => `/recipes/${s}/`)]) if (!locs.includes(origin + p)) fail(`sitemap: missing ${origin + p}`);
 if (locs.some((l) => l.includes("/family"))) fail("sitemap: includes /family/");
 if (locs.length !== slugs.length + 4) fail(`sitemap: expected ${slugs.length + 4} urls, found ${locs.length}`);
+// Every page we ask Google to index names itself as canonical. The site answers on
+// several hosts; a page without one got "Duplicate without user-selected canonical".
+for (const loc of locs) {
+  if (!loc.startsWith(origin + "/")) { fail(`sitemap: ${loc} is not under ${origin}`); continue; }
+  const file = join(dir, loc.slice(origin.length), "index.html");
+  if (!existsSync(file)) { fail(`sitemap: ${loc} has no page in the build`); continue; }
+  const canonical = attr(readFileSync(file, "utf8"), /<link rel="canonical" href="([^"]+)"/);
+  if (canonical !== loc) fail(`${loc}: canonical is ${canonical ?? "missing"}`);
+}
 const robots = readFileSync(join(dir, "robots.txt"), "utf8");
 if (!/^Disallow: \/family\/$/m.test(robots)) fail("robots.txt: /family/ is not disallowed");
 if (env === "prod" && !robots.includes(`Sitemap: ${origin}/sitemap.xml`)) fail("robots.txt: prod is missing the Sitemap line");

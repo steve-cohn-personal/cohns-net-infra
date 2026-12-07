@@ -82,8 +82,13 @@ module "site" {
     aws.dns       = aws.dns
   }
 
-  domain_name             = var.domain_name
-  alternate_domain_names  = var.alternate_domain_names
+  domain_name            = var.domain_name
+  alternate_domain_names = var.alternate_domain_names
+  # Prod's public name is steve.cohns.net: the generated canonicals, sitemap and
+  # Search Console property all use it, so the apex and www 301 there. Committed
+  # here rather than in tfvars so a stale TF_TFVARS can't silently drop it.
+  # dev/stage serve a single name, so there's nothing to redirect.
+  canonical_host          = var.environment == "prod" ? "steve.cohns.net" : null
   hosted_zone_id          = local.site_zone_id
   price_class             = var.price_class
   content_security_policy = coalesce(var.content_security_policy, local.content_security_policy)

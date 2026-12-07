@@ -9,6 +9,17 @@ variable "alternate_domain_names" {
   default     = []
 }
 
+variable "canonical_host" {
+  description = "If set, every other name on the distribution 301s to this host (same path and query). Must be domain_name or one of alternate_domain_names. Null = serve all names as-is."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.canonical_host == null || can(regex("^[a-z0-9.-]+$", var.canonical_host))
+    error_message = "canonical_host must be a bare lowercase hostname (no scheme, port or path)."
+  }
+}
+
 variable "hosted_zone_id" {
   description = "Route53 zone that owns these names. Passed in rather than looked up, so dev/stage can use delegated subzones."
   type        = string
