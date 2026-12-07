@@ -244,9 +244,13 @@ footer {
 .recipe-card.has-thumb p { margin: 0 1.4rem 1.25rem; }
 
 /* Hero image on the recipe detail page. */
+/* aspect-ratio reserves the box before the photo arrives (the API stores no
+   dimensions, so the <img> has no width/height): without it the text jumped down
+   when the hero loaded, CLS 0.22. Height = min(width × 3/4, 26rem); cover crops. */
 .recipe-hero {
   display: block;
   width: 100%;
+  aspect-ratio: 4 / 3;
   max-height: 26rem;
   object-fit: cover;
   border-radius: 12px;
