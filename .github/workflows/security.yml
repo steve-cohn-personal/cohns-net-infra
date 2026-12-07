@@ -17,6 +17,8 @@ on:
       - 'bootstrap/**'
       - '.tflint.hcl'
       - '.github/workflows/security.yml'
+      - '.checkov.yaml'
+      - '.github/requirements/checkov.txt'
   push:
     branches: [main]
     paths:
@@ -24,6 +26,8 @@ on:
       - 'bootstrap/**'
       - '.tflint.hcl'
       - '.github/workflows/security.yml'
+      - '.checkov.yaml'
+      - '.github/requirements/checkov.txt'
   workflow_dispatch:
 
 permissions:
@@ -56,7 +60,8 @@ jobs:
         with:
           python-version: '3.12'
       - name: install checkov
-        run: pip install checkov
+        # Version pinned in the requirements file; Dependabot proposes upgrades.
+        run: pip install -r .github/requirements/checkov.txt
       - name: checkov (gating)
         run: >
           checkov --directory terraform --framework terraform --config-file .checkov.yaml

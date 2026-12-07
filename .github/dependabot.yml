@@ -26,6 +26,16 @@ updates:
       python:
         patterns: ['*']
 
+  # The checkov pin used by .github/workflows/security.yml. A bump PR runs the scan
+  # with the new version, so any rule it adds shows up there, not on someone's feature.
+  - package-ecosystem: pip
+    directory: /.github/requirements
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: ci(deps)
+
   - package-ecosystem: docker
     directory: /services/comments-api
     schedule:

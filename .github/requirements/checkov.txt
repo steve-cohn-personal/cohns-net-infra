@@ -1,0 +1,4 @@
+# Pinned so a new checkov release can't turn CI red on an unrelated PR: new releases
+# add rules (CKV_AWS_394 did exactly that in Oct 2026). Dependabot bumps this file,
+# so upgrades — and any new findings — arrive as their own reviewable PR.
+checkov==3.4.14
