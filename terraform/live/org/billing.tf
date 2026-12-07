@@ -2,8 +2,10 @@
 # Billing guardrails — this is the consolidated payer (management) account, so a
 # budget here covers spend across every member account.
 #
-#   * A monthly COST budget with graduated email alerts (80% actual, 100% actual,
-#     and forecast-to-exceed) — catches steady creep and end-of-month overruns.
+#   * A monthly COST budget, credits excluded, with email alerts at forecast-to-exceed
+#     and 100% actual — catches steady creep and end-of-month overruns. Credits are
+#     excluded because a budget nets them out by default, and credits are exactly what
+#     hid the 2026 Aurora regression from this budget for two months (see prod below).
 #   * Cost Anomaly Detection — catches a spike a fixed threshold would miss: a
 #     runaway resource can burn money while still "under budget" for the month.
 #
@@ -19,7 +21,7 @@ variable "billing_alert_emails" {
 }
 
 variable "monthly_budget_usd" {
-  description = "Monthly organization cost budget (USD). Alerts fire at 80%/100% actual and 100% forecast."
+  description = "Monthly organization gross cost budget (USD, credits excluded). Alerts fire at 100% forecast and 100% actual."
   type        = string
   default     = "50"
 }
@@ -37,13 +39,11 @@ resource "aws_budgets_budget" "monthly" {
   limit_unit   = "USD"
   time_unit    = "MONTHLY"
 
-  # Early warning: actual spend past 80% of the budget.
-  notification {
-    comparison_operator        = "GREATER_THAN"
-    threshold                  = 80
-    threshold_type             = "PERCENTAGE"
-    notification_type          = "ACTUAL"
-    subscriber_email_addresses = var.billing_alert_emails
+  # Gross usage: what the org would pay with no credits left. Excluding credits made
+  # the old 80%-actual alert unusable: org gross usage was $41.61 in November 2026, so
+  # 80% of $50 ($40) would fire at the end of nearly every month. Dropped, as for prod.
+  cost_types {
+    include_credit = false
   }
 
   # Over budget: actual spend past 100%.
