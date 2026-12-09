@@ -94,7 +94,11 @@ jobs:
         run: terraform init -reconfigure -backend-config=env/${{ matrix.environment }}.backend.hcl
       - name: plan
         working-directory: ${{ env.LIVE_DIR }}
-        run: terraform plan -no-color -input=false -var-file=env/${{ matrix.environment }}.tfvars
+        # -lock-timeout: wait for the S3 state lock instead of failing at once. Two
+        # runs for one PR (a push and a base change a second apart) or a PR plan
+        # during a main apply share the dev state; without it the loser errors with
+        # "Error acquiring the state lock" (run 48358656599). Applies use it too.
+        run: terraform plan -no-color -input=false -lock-timeout=5m -var-file=env/${{ matrix.environment }}.tfvars
 
   # dev applies automatically on merge. This is the whole point of dev.
   apply-dev:
@@ -121,7 +125,7 @@ jobs:
         run: terraform init -reconfigure -backend-config=env/dev.backend.hcl
       - name: apply
         working-directory: ${{ env.LIVE_DIR }}
-        run: terraform apply -auto-approve -input=false -var-file=env/dev.tfvars
+        run: terraform apply -auto-approve -input=false -lock-timeout=5m -var-file=env/dev.tfvars
 
   # stage and prod run only from workflow_dispatch. The gate is the GitHub
   # Environment's required-reviewer setting, not anything in this file — which is
@@ -151,4 +155,4 @@ jobs:
         run: terraform init -reconfigure -backend-config=env/${{ inputs.environment }}.backend.hcl
       - name: apply
         working-directory: ${{ env.LIVE_DIR }}
-        run: terraform apply -auto-approve -input=false -var-file=env/${{ inputs.environment }}.tfvars
+        run: terraform apply -auto-approve -input=false -lock-timeout=5m -var-file=env/${{ inputs.environment }}.tfvars
