@@ -263,7 +263,10 @@ export function renderRecipePage(r, opts) {
     `<form class="recipe-signup-form" action="${esc(wired ? opts.signupAction : "#")}" method="post">`,
     `<label for="signup-email">Email address</label>`,
     `<input class="form-input" id="signup-email" name="email" type="email" autocomplete="email" required>`,
+    // Honeypot: hidden by CSS, filled only by bots; the API drops those quietly.
+    `<input class="hp-field" type="text" name="hp" tabindex="-1" autocomplete="off" aria-hidden="true">`,
     `<button class="btn" type="submit"${wired ? "" : " disabled"}>Subscribe</button>`,
+    `<p class="form-status" role="status" aria-live="polite"></p>`,
     `</form>`,
     wired ? "" : `<p class="recipe-slot-note">Placeholder — not wired to an email provider yet.</p>`,
     `</section>`,
@@ -304,7 +307,7 @@ export function renderRecipePage(r, opts) {
 
   <script src="/js/auth.js"></script>${hasVideo ? `\n  <script src="/vendor/hls.min.js"></script>` : ""}
   <script src="/js/md.js"></script>
-  <script src="/js/recipes.js"></script>
+  <script src="/js/recipes.js"></script>${opts.signupAction ? `\n  <script src="/js/newsletter.js"></script>` : ""}
 </body>
 </html>
 `;

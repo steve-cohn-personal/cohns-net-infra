@@ -68,6 +68,20 @@ class Settings(BaseSettings):
     # (the signup/request still succeeds and persists).
     class_topic_arn: str | None = None
 
+    # Outbound email through Amazon SES (live/compute ses.tf, prod only). Empty
+    # from-address = email off (local, tests, dev/stage): newsletter signups still
+    # persist and class signups still notify via SNS, but nothing is mailed. The
+    # task role may send only as this address (an IAM condition), so changing it
+    # here alone is not enough.
+    ses_from_address: str | None = None
+    ses_from_name: str = "cohns.net"
+    ses_configuration_set: str | None = None
+    # Public origins used to build links inside emails: the site (confirm and
+    # unsubscribe pages, recipe links) and this API (the List-Unsubscribe header,
+    # which mail clients POST to directly).
+    site_origin: str = "https://steve.cohns.net"
+    public_api_url: str = "https://api.cohns.net"
+
     # Media uploads. Moderators upload recipe images (and, later, lesson videos)
     # straight to S3 via a presigned PUT the API mints. The buckets belong to the
     # prod-only media stack and are in this account, so the task role's own creds

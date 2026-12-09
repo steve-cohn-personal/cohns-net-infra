@@ -312,3 +312,50 @@ class AccessRequest(BaseModel):
     """A signed-in user asking to be let into a gated area."""
 
     group: str = Field(default="family", min_length=1, max_length=64)
+
+
+# --- Recipe newsletter ------------------------------------------------------
+
+
+class SubscribeWrite(BaseModel):
+    """A public newsletter signup (just an address, no login)."""
+
+    email: str = Field(pattern=_EMAIL, max_length=255)
+    hp: str | None = Field(default=None, max_length=200)  # honeypot
+
+
+class SubscriberAdmin(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    email: str
+    status: str
+    created_at: datetime
+    confirmed_at: datetime | None
+    unsubscribed_at: datetime | None
+
+
+class NewsletterSendWrite(BaseModel):
+    """Mail one published recipe to every confirmed subscriber, or with `test_to`,
+    to that one address only (nothing recorded; its unsubscribe link is inert)."""
+
+    recipe_slug: str = Field(min_length=1, max_length=200)
+    test_to: str | None = Field(default=None, pattern=_EMAIL, max_length=255)
+    # Send even though this recipe was already mailed.
+    force: bool = False
+
+
+class NewsletterSendAdmin(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    recipe_slug: str
+    subject: str
+    sent_count: int
+    failed_count: int
+    sent_at: datetime
+
+
+class NewsletterOverview(BaseModel):
+    email_enabled: bool
+    counts: dict[str, int]
+    subscribers: list[SubscriberAdmin]
+    sends: list[NewsletterSendAdmin]

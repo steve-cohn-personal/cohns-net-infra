@@ -122,6 +122,12 @@ module "service" {
     COMMENTS_ACCESS_REQUEST_TOPIC_ARN = aws_sns_topic.access_requests.arn
     # Emails Steve on a class signup/request.
     COMMENTS_CLASS_TOPIC_ARN = aws_sns_topic.class_notifications.arn
+
+    # Outbound email (ses.tf). An empty from-address turns email off: dev and stage
+    # have no SES identity, so signups there persist but nothing is mailed.
+    COMMENTS_SES_FROM_ADDRESS      = local.ses_enabled ? local.ses_from : ""
+    COMMENTS_SES_CONFIGURATION_SET = local.ses_enabled ? aws_sesv2_configuration_set.main[0].configuration_set_name : ""
+    COMMENTS_PUBLIC_API_URL        = "https://${var.domain_name}"
     # Media uploads (prod-only; empty elsewhere → the presign endpoint 503s).
     COMMENTS_MEDIA_OUTPUT_BUCKET = var.media_output_bucket == null ? "" : var.media_output_bucket
     COMMENTS_MEDIA_INGEST_BUCKET = var.media_ingest_bucket == null ? "" : var.media_ingest_bucket

@@ -216,3 +216,41 @@ class ClassRequest(Base):
     preferred_timeframe: Mapped[str | None] = mapped_column(String(200), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, server_default=func.now())
+
+
+class Subscriber(Base):
+    """A recipe-newsletter subscriber. Double opt-in: a row starts `pending` and is
+    mailed only after the address clicks the confirmation link (`confirmed`).
+    `unsubscribed` rows are kept, not deleted, so a re-subscribe needs a fresh
+    confirmation and the history is visible to the moderator."""
+
+    __tablename__ = "subscribers"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    # Stored lowercased, so one address is one row.
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    # pending | confirmed | unsubscribed
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
+    # The secret in the confirm and unsubscribe links. Rotated on re-subscribe, so
+    # a link from before an unsubscribe can't confirm the address again.
+    token: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, server_default=func.now())
+    # When the last confirmation email went out; re-sends are throttled on it.
+    confirm_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    unsubscribed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class NewsletterSend(Base):
+    """One newsletter mailing (a recipe announcement), kept so the same recipe
+    isn't sent twice by accident and so the admin page can show history."""
+
+    __tablename__ = "newsletter_sends"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    recipe_slug: Mapped[str] = mapped_column(String(200), index=True)
+    subject: Mapped[str] = mapped_column(String(300))
+    sent_count: Mapped[int] = mapped_column(Integer, default=0)
+    failed_count: Mapped[int] = mapped_column(Integer, default=0)
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, server_default=func.now())
