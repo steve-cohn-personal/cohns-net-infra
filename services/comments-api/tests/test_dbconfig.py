@@ -79,3 +79,30 @@ async def test_credentials_are_cached_and_refetched_on_refresh():
 
         assert await db._get_credentials(refresh=True) == ("dbadmin", "pw2")
         assert len(calls) == 2
+
+
+def test_migrations_connect_through_the_secret_creator(monkeypatch):
+    """With db_secret_arn set, build_database_url() has no credentials (#64), so
+    alembic must connect via app.db._connect like the app does. Before this, it
+    built the engine from the bare URL and the first migration after #64 (0010)
+    failed in prod with 'password authentication failed for user "app"'."""
+    import pytest
+    from alembic import command
+    from alembic.config import Config
+
+    import app.config
+    import app.db
+
+    settings = app.config.get_settings().model_copy(
+        update={"db_secret_arn": "arn:aws:secretsmanager:x", "db_host": "db.invalid"})
+    monkeypatch.setattr(app.config, "get_settings", lambda: settings)
+    used = []
+
+    async def fake_connect():
+        used.append(True)
+        raise RuntimeError("fake connect")
+
+    monkeypatch.setattr(app.db, "_connect", fake_connect)
+    with pytest.raises(RuntimeError, match="fake connect"):
+        command.upgrade(Config("alembic.ini"), "head")
+    assert used
