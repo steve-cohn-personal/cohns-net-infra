@@ -33,7 +33,9 @@ async function main() {
   const origin = (args.origin || process.env.SITE_ORIGIN || "https://steve.cohns.net").replace(/\/$/, "");
   const api = (args.api || process.env.RECIPES_API_URL || "https://api.cohns.net").replace(/\/$/, "");
   const out = resolve(ROOT, args.out || "dist/site");
-  const signupAction = process.env.EMAIL_SIGNUP_ACTION || "";
+  // The recipe newsletter signup posts to the API, which mails through SES — prod only
+  // (live/compute ses.tf). EMAIL_SIGNUP_ACTION overrides it, e.g. to try the form elsewhere.
+  const signupAction = process.env.EMAIL_SIGNUP_ACTION || (env === "prod" ? `${api}/newsletter/subscribe` : "");
 
   // --- load ---
   const recipes = args.input ? JSON.parse(readFileSync(args.input, "utf8")) : await getJson(`${api}/recipes`);

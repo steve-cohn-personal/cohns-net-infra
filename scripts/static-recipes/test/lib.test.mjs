@@ -94,6 +94,9 @@ test("email signup is hidden until wired in prod, and live once an action is giv
   const wired = page(base(), { signupAction: "https://example.com/subscribe" });
   assert.doesNotMatch(wired, /data-slot="email-signup" hidden/);
   assert.match(wired, /action="https:\/\/example.com\/subscribe"/);
+  assert.match(wired, /<script src="\/js\/newsletter.js"><\/script>/);
+  assert.match(wired, /name="hp"/);
+  assert.doesNotMatch(page(base()), /newsletter.js/);
 });
 
 test("every page links to /classes/ and canonicalizes to the prod URL", () => {

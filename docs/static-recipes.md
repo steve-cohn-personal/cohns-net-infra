@@ -62,11 +62,21 @@ hiding it.
 database, and its fallback — deriving the list from the recipes themselves — is graceful, losing
 only the category ordering set in `/admin`.
 
-## Wiring the email signup
+## Email signup (recipe newsletter)
 
-Set the repo/environment variable `EMAIL_SIGNUP_ACTION` to the provider's form POST URL and redeploy.
-If the provider needs a `fetch()` instead of a form post, add its origin to `connect-src` in
-`terraform/live/site/main.tf`.
+In prod the "Get new recipes by email" form on every recipe page posts to the API's
+`/newsletter/subscribe` (`site/js/newsletter.js`, a `fetch()` already allowed by `connect-src`). The
+API mails through Amazon SES (`terraform/live/compute/ses.tf`, prod only). Dev and stage builds
+show the form disabled for layout review. `EMAIL_SIGNUP_ACTION` overrides the URL for a build.
+
+- Double opt-in: the confirmation email links to `/newsletter/confirm/?t=…`, a page that POSTs the
+  token. It isn't a link straight to the API, so mail scanners that pre-fetch links can't confirm anyone.
+- Every newsletter carries a one-click `List-Unsubscribe` header (RFC 8058, which Gmail and Yahoo
+  require) that the mail client POSTs to the API directly, plus a footer link to
+  `/newsletter/unsubscribe/?t=…`.
+- Moderators send a published recipe to confirmed subscribers from `/admin/newsletter/`. A recipe
+  that was already sent needs "send again". "Send a test to" mails one address and records nothing.
+- Class signups and requests also email the person a confirmation, as well as notifying Steve via SNS.
 
 ## Freshness
 

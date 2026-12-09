@@ -1,8 +1,9 @@
 """Cooking-class workshops: public class pages + name/email signup & request (no
 login), and moderator CRUD for classes, sessions, and the rosters.
 
-Signups/requests are stored (so Steve has a roster) and emailed via SNS. Capacity is
-soft: a full session waitlists rather than rejects. Payment is out of scope this
+Signups/requests are stored (so Steve has a roster) and emailed to Steve via SNS;
+the person gets a confirmation email through SES (app/mailer.py) where email is on.
+Capacity is soft: a full session waitlists rather than rejects. Payment is out of scope this
 iteration (session.price_cents is carried but unused)."""
 
 import uuid
@@ -14,7 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import aws_admin
+from app import aws_admin, mailer
 from app.auth import require_moderator
 from app.config import Settings, get_settings
 from app.db import get_session
@@ -139,6 +140,10 @@ async def signup(
         aws_admin.notify_class_signup, settings, class_title=c.title, when=when, name=payload.name,
         email=payload.email, party_size=payload.party_size, status=status_, message=payload.message,
     )
+    await run_in_threadpool(
+        mailer.class_signup_confirmation, settings, to=payload.email.strip(), name=payload.name.strip(),
+        class_title=c.title, when=when, party_size=payload.party_size, status=status_,
+    )
     return {"status": status_}
 
 
@@ -161,6 +166,10 @@ async def request_class(
     await run_in_threadpool(
         aws_admin.notify_class_request, settings, class_title=(c.title if c else None), name=payload.name,
         email=payload.email, message=payload.message, preferred_timeframe=payload.preferred_timeframe,
+    )
+    await run_in_threadpool(
+        mailer.class_request_confirmation, settings, to=payload.email.strip(), name=payload.name.strip(),
+        class_title=(c.title if c else None),
     )
     return {"status": "received"}
 
