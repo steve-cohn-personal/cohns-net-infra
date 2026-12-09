@@ -42,6 +42,14 @@ resource "aws_sesv2_configuration_set" "main" {
     suppressed_reasons = ["BOUNCE", "COMPLAINT"]
   }
 
+  # The provider reads back an empty delivery_options block (max_delivery_seconds
+  # = 0) that isn't declared here, so every plan "removes" it, and the ses_send
+  # policy document re-reads because it depends on this resource. SES defaults
+  # (TLS optional, 14 h retry window) are what we want.
+  lifecycle {
+    ignore_changes = [delivery_options]
+  }
+
   tags = local.tags
 }
 
